@@ -1,23 +1,41 @@
-# %%
+"""
+Feedforward ReLU Network Output Reach Set -- HSCC 2025 paper, Section 5.1, Fig. 5.
+
+A ReLU network with 4 inputs, 10 hidden units and 2 outputs (Xavier-uniform weights, torch seed
+128) driven by standard Cauchy inputs (numpy seed 22). Its output reach set is certified with a
+2-norm ball candidate of radius 20,000 centred at the origin.
+
+Accuracy:  both constructions use confidence 1 - beta = 0.999 and Delta = 0.001.
+    Scenario, beta = 0.001:                  12,510 samples (certified accuracy 0.999).
+    DKW, beta = 0.001, epsilon = 0.001:      3,800,452 samples (1 - 0.001 - 0.001 = 0.998).
+
+Design:  each method draws its own Cauchy inputs. probability() checks the set before and after
+    modifySet() adjusts the radius: DKW prints the fraction of outputs inside, scenario whether
+    every output is inside.
+
+Writes 2dNNOutputExample.png (600 dpi) into examples/feedForwardNeuralNetwork: the scenario outputs, the
+candidate circle and the two modified circles. The save path is relative to the repository root.
+
+Run from the repository root:
+    MPLBACKEND=Agg python examples/feedForwardNeuralNetwork/2dNNOutputExample.py
+"""
 import numpy as np
 import torch
 import torch.nn as nn
 import matplotlib.pyplot as plt
-from SaVer_Toolbox import signedDistanceFunction, verify
+from saverToolbox import levelSetFunction, verify
 
 # Set the seed for reproducibility
 torch.manual_seed(128)
 
-# %%
 betaDKW = 0.001
 epsilonDKW = 0.001
 Delta = 1-0.999
-verifDKW = verify.usingDKW(betaDKW,epsilonDKW,Delta)
+verifDKW = verify.usingDKW(epsilonDKW, betaDKW, Delta, reachType='set')   # a reach set is a tube with one time step (T = 1)
 betaScenario = 0.001
-verifScenario = verify.usingScenario(betaScenario,Delta)
+verifScenario = verify.usingScenario(betaScenario, Delta, reachType='set')
 
 
-# %%
 # Define the parameters of the distribution
 num_dimensions = 4
 
@@ -37,6 +55,8 @@ class ReLUFeedforwardNetwork(nn.Module):
         nn.init.normal_(self.fc1.bias, mean=0, std=0.01)
         self.relu = nn.ReLU()
         self.fc2 = nn.Linear(hidden_size, output_size)
+        # fc1 is drawn a second time on purpose: the draws advance the seeded stream, so removing these
+        # two lines would change the network and the levels recorded in ffNNExpectedOutput.txt
         nn.init.normal_(self.fc1.weight, mean=0, std=0.01)
         nn.init.normal_(self.fc1.bias, mean=0, std=0.01)
         
@@ -68,37 +88,32 @@ output_tensor_Scenario = network(samples_tensor_Scenario)
 samplesDKW = output_tensor_DKW.detach().cpu().numpy()
 samplesScenario = output_tensor_Scenario.detach().cpu().numpy()
 
-# %%
 # Center of the norm-ball
 center = np.array(0.0)
 zero_radius_fixed = np.array(20000)
-normSDF = signedDistanceFunction.norm(center,zero_radius_fixed,norm=2)
+normSDF = levelSetFunction.norm(center,zero_radius_fixed,norm=2)
 
 # Add SDF: 
 verifDKW.specification(normSDF)
 verifScenario.specification(normSDF)
 
-# %%
 # Add samples to the verifier
-verifDKW.addSamples(samplesDKW)
-verifScenario.addSamples(samplesScenario)
+verifDKW.addSamples(samplesDKW.T)            # network outputs (N, 2) -> (n, N): one column per sample
+verifScenario.addSamples(samplesScenario.T)
 
-# %%
 # Check if the samples satisfy the specification: 
 verifDKW.probability()
 verifScenario.probability()
 
-# %%
 # Modify the set:
 setReductionDKW = verifDKW.modifySet()
 setReductionScenario = verifScenario.modifySet()
 
-# %%
 # Check if the samples satisfy the specification: 
 verifDKW.probability()
 verifScenario.probability()
+print(f"Levels: DKW {float(setReductionDKW):.3f}, scenario {float(setReductionScenario):.3f}")
 
-# %%
 plt.rcParams.update({'font.size': 9, 'font.family': 'serif'})
 plt.figure(figsize=(3.3, 3.3))
 
@@ -130,7 +145,6 @@ plt.legend(loc='center left', bbox_to_anchor=(1, 0.5))
 
 # Save and show the plot
 print('Saving plot...')
-plt.savefig('./examples/feedForwardNeuralNetwork/Figure5.png', bbox_inches='tight',format='png', dpi=600)
-
+plt.savefig('./examples/feedForwardNeuralNetwork/2dNNOutputExample.png', bbox_inches='tight',format='png', dpi=600)
 
 

@@ -75,13 +75,6 @@ docs/_build/
 .pybuilder/
 target/
 
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IPython
-profile_default/
-ipython_config.py
-
 # pyenv
 #   For a library or package, you might want to ignore these files since the code is
 #   intended to run in multiple environments; otherwise, check them in:
@@ -171,3 +164,14 @@ cython_debug/
 *.zip
 *.tar
 *.tar.gz
+
+# generated outputs (figures, tables and results are rebuilt by the scripts in examples/)
+*.pdf
+*.json
+examples/**/*Table.csv
+examples/**/*Table.tex
+!examples/dockingCWH/docking/*.pdf
+
+# local agent settings
+.claude/
+CLAUDE.md
